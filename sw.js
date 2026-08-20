@@ -1,5 +1,5 @@
 // Service Worker for FNT Metronome
-const CACHE_NAME = 'fnt-metronome-v2.0';
+const CACHE_NAME = 'fnt-metronome-v2.1';
 const urlsToCache = [
   './',
   './index.html',
