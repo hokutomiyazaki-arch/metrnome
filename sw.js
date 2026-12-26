@@ -1,59 +1,22 @@
-// Service Worker for FNT Metronome
-const CACHE_NAME = 'fnt-metronome-v2.1';
-const urlsToCache = [
-  './',
-  './index.html',
-  './manifest.json',
-  './FNT512.png',
-  './FNT512-transparent.png'
-];
-
-// インストール時にキャッシュ
-self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => {
-        console.log('Opened cache');
-        return cache.addAll(urlsToCache);
-      })
-      .then(() => self.skipWaiting())
-  );
-});
-
-// アクティベート時に古いキャッシュを削除
+self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys().then(cacheNames => {
-      return Promise.all(
-        cacheNames.map(cacheName => {
-          if (cacheName !== CACHE_NAME) {
-            console.log('Deleting old cache:', cacheName);
-            return caches.delete(cacheName);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
-  );
-});
-
-// フェッチ時にキャッシュから返す（Network First戦略）
-self.addEventListener('fetch', event => {
-  event.respondWith(
-    fetch(event.request)
-      .then(response => {
-        // 成功したらキャッシュを更新
-        if (response && response.status === 200) {
-          const responseClone = response.clone();
-          caches.open(CACHE_NAME)
-            .then(cache => {
-              cache.put(event.request, responseClone);
-            });
-        }
-        return response;
-      })
-      .catch(() => {
-        // オフライン時はキャッシュから返す
-        return caches.match(event.request);
-      })
-  );
+  event.waitUntil((async () => {
+    const scope = self.registration.scope;
+    const escaped = scope.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const KEY_RE = new RegExp('^' + escaped + '[abcdefghjkmnpqrstuvwxyz23456789]{6}/');
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      for (const request of await cache.keys()) {
+        if (request.url.startsWith(scope) && !KEY_RE.test(request.url)) await cache.delete(request);
+      }
+      if ((await cache.keys()).length === 0) await caches.delete(name);
+    }
+    await self.registration.unregister();
+    for (const client of await clients.matchAll({type: 'window', includeUncontrolled: true})) {
+      // 自分が操っていない画面の navigate は失敗する（その画面は次に開いたとき行き止まりになる）
+      if (client.url.startsWith(scope) && !KEY_RE.test(client.url)) {
+        try { await client.navigate(client.url); } catch (e) {}
+      }
+    }
+  })());
 });
